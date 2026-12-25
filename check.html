@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>تسجيل الحضور — الفرقة الثالثة</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;font-family:system-ui,Tahoma,sans-serif;background:#0f2a47;color:#0f172a;display:flex;align-items:center;justify-content:center;padding:16px}
+main{background:#fff;border-radius:18px;padding:22px;width:100%;max-width:420px}
+.top{display:flex;justify-content:space-between;align-items:start;gap:10px}
+h1{font-size:21px;margin:0}
+label{display:block;font-weight:700;margin:20px 0 6px}
+input{width:100%;font-size:24px;padding:12px;border:2px solid #94a3b8;border-radius:12px;text-align:center;direction:ltr;letter-spacing:2px}
+button{font:inherit;cursor:pointer;border:0;border-radius:12px}
+#go{width:100%;background:#0f766e;color:#fff;font-size:19px;font-weight:700;padding:15px;margin-top:14px}
+#go:disabled{background:#64748b}
+#lg{background:#e2e8f0;padding:10px 14px;font-weight:700}
+#msg{border-radius:12px;padding:14px;margin-top:14px;font-weight:700;line-height:1.6}
+#msg:empty{display:none}
+.ok{background:#dcfce7;color:#14532d;font-size:19px}.bad{background:#fee2e2;color:#7f1d1d}.info{background:#e0f2fe;color:#0c4a6e}
+p{color:#475569;font-size:14px;line-height:1.7;margin:14px 0 0}
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><h1 id="t"></h1><button id="lg" type="button"></button></div>
+  <form id="f"><label for="id" id="l"></label><input id="id" inputmode="numeric" autocomplete="off" maxlength="12"><button id="go"></button></form>
+  <div id="msg" role="status" aria-live="polite"></div>
+  <p id="n"></p>
+</main>
+<script>
+const URL_EXEC = 'https://script.google.com/macros/s/AKfycby-MeEhXNrRBrvKO1QQ-pCRDydINNDqzoDdaahES9pk2z8HPD4vL2qgqEvEF3mRqtg/exec';
+const TX = {
+  ar: {t: 'تسجيل الحضور — الفرقة الثالثة', l: 'الرقم الجامعي', go: 'تسجيل حضوري', lg: 'English', n: 'يُستخدم موقعك مرة واحدة للتأكد من وجودك في الجامعة أو المستشفى. لا تُحفظ إحداثياتك، ويُحفظ اسم المكان والوقت فقط.',
+    loc: 'جاري تحديد موقعك… وافق على طلب الموقع إذا ظهر.', send: 'جاري التسجيل…', ok: '✔ تم تسجيل حضورك', again: '✔ حضورك مسجَّل من قبل',
+    BADID: 'اكتب رقمك الجامعي الصحيح.', CLOSED: 'لا يوجد تحضير مفتوح الآن. انتظر حتى يفتحه المدرس ثم حاول مرة أخرى.', NOTLISTED: 'هذا الرقم ليس ضمن التحضير المفتوح الآن. تأكد من الرقم أو راجع المدرس.', DEVICE: 'سُجِّل رقم آخر من هذا الجوال في هذا النشاط. راجع المدرس.',
+    WEAK: 'الموقع غير دقيق. فعّل «الموقع الدقيق» واقترب من نافذة، ثم حاول مرة أخرى.', FAR: 'أنت خارج المواقع المعتمدة. إذا كنت في المكان فعلاً فحاول مرة أخرى قرب نافذة، أو راجع المدرس.', NOLOC: 'تعذّر تحديد الموقع. شغّل خدمة الموقع في الجوال ثم حاول مرة أخرى.',
+    DENIED: 'الموقع غير مسموح لهذه الصفحة. اسمح به من إعدادات المتصفح ثم أعد فتح الصفحة، أو راجع المدرس.', BUSY: 'لم يكتمل التسجيل. تأكد من الإنترنت ثم حاول مرة أخرى.'},
+  en: {t: 'Attendance — Year 3', l: 'University ID', go: 'Register my attendance', lg: 'العربية', n: 'Your location is used once to confirm you are at the university or hospital. Your coordinates are not saved, only the site name and time.',
+    loc: 'Finding your location… allow the location request if it appears.', send: 'Registering…', ok: '✔ You are marked present', again: '✔ You were already marked present',
+    BADID: 'Enter your correct university ID.', CLOSED: 'No attendance is open now. Wait for your teacher to open it, then try again.', NOTLISTED: 'This ID is not in the attendance open now. Check the ID or ask your teacher.', DEVICE: 'Another ID was registered from this phone for this activity. Ask your teacher.',
+    WEAK: 'Your location is not precise enough. Turn on "Precise location", move near a window and try again.', FAR: 'You are outside the approved sites. If you really are on site, try again near a window or ask your teacher.', NOLOC: 'Could not find your location. Turn on location on your phone and try again.',
+    DENIED: 'Location is blocked for this page. Allow it in your browser settings and reopen the page, or ask your teacher.', BUSY: 'Registration did not finish. Check your internet connection and try again.'}
+};
+const $ = i => document.getElementById(i);
+const get = k => { try { return localStorage.getItem(k); } catch (e) { return null; } }, set = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+let lang = get('ck_lang') || (/^ar/i.test(navigator.language || 'ar') ? 'ar' : 'en'), last = null, dev = get('ck_dev');
+if (!dev) { dev = [...crypto.getRandomValues(new Uint8Array(12))].map(b => b.toString(16).padStart(2, '0')).join(''); set('ck_dev', dev); }
+$('id').value = get('ck_id') || '';
+function paint() { const x = TX[lang]; document.documentElement.lang = lang; document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr'; document.title = x.t; for (const k of ['t', 'l', 'go', 'n', 'lg']) $(k).textContent = x[k]; if (last) show(...last); }
+function show(code, cls, extra) { last = [code, cls, extra]; $('msg').className = cls; $('msg').textContent = TX[lang][code] + (extra ? ' — ' + extra : ''); }
+$('lg').onclick = () => { lang = lang === 'ar' ? 'en' : 'ar'; set('ck_lang', lang); paint(); };
+const digits = s => s.replace(/[٠-٩]/g, c => '٠١٢٣٤٥٦٧٨٩'.indexOf(c)).replace(/[۰-۹]/g, c => '۰۱۲۳۴۵۶۷۸۹'.indexOf(c)).replace(/\D/g, '');
+/* keep the most precise reading within 12 seconds; stop early once it is good */
+function locate() {
+  return new Promise((ok, no) => {
+    if (!navigator.geolocation) return no('NOLOC');
+    let best = null, w, end = 0;
+    const done = err => { if (end) return; end = 1; clearTimeout(tm); navigator.geolocation.clearWatch(w); best ? ok(best) : no(err); };
+    let tm = setTimeout(() => best ? done() : (tm = setTimeout(() => done('NOLOC'), 18000)), 12000);
+    w = navigator.geolocation.watchPosition(p => { if (!best || p.coords.accuracy < best.accuracy) best = p.coords; if (best.accuracy <= 40) done(); },
+      e => { if (e.code === 1) { best = null; done('DENIED'); } }, {enableHighAccuracy: true, maximumAge: 0, timeout: 30000});
+  });
+}
+async function send(body) {
+  for (let i = 0; i < 5; i++) {
+    try { const r = await fetch(URL_EXEC, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body}); const d = JSON.parse(await r.text()); if (d.code !== 'BUSY') return d; } catch (e) {}
+    await new Promise(r => setTimeout(r, 1000 * (i + 1) + Math.random() * 2500));   // many phones at once: wait and retry
+  }
+  return {ok: false, code: 'BUSY'};
+}
+$('f').onsubmit = async ev => {
+  ev.preventDefault();
+  const id = digits($('id').value); $('id').value = id;
+  if (id.length < 5) return show('BADID', 'bad');
+  $('go').disabled = true;
+  try {
+    show('loc', 'info'); const c = await locate();
+    show('send', 'info'); const r = await send(JSON.stringify({action: 'geoCheckin', id, dev, lat: c.latitude, lng: c.longitude, acc: c.accuracy}));
+    if (r.ok) { set('ck_id', id); show(r.again ? 'again' : 'ok', 'ok', id + ' · ' + r.site); } else show(TX.ar[r.code] ? r.code : 'BUSY', 'bad');
+  } catch (e) { show(TX.ar[e] ? e : 'NOLOC', 'bad'); }
+  $('go').disabled = false;
+};
+paint();
+</script>
+</body>
+</html>
